@@ -1,39 +1,146 @@
 From cc081f219448712ea980c7548a7b17e887d5387c Mon Sep 17 00:00:00 2001
 From: Dev Mehta <devmehta060505@gmail.com>
 Date: Wed, 4 Nov 2026 22:33:48 +0530
-Subject: [PATCH] fix(VizLegend): preserve series name in accessible name and
- align toggle state
+Subject: [PATCH] fix(VizLegend): use series name as accessible name and expose
+ toggle state via aria-pressed
 
 Signed-off-by: Dev Mehta <devmehta060505@gmail.com>
 ---
- .../src/components/VizLegend/VizLegendListItem.tsx          | 6 +++++-
- 1 file changed, 5 insertions(+), 1 deletion(-)
+ .../src/components/VizLegend/VizLegendList.tsx        |  3 ---
+ .../components/VizLegend/VizLegendListItem.test.tsx   | 19 ++++++++++++-------
+ .../src/components/VizLegend/VizLegendListItem.tsx    | 12 +-----------
+ public/locales/en-US/grafana.json                     |  2 --
+ 4 files changed, 13 insertions(+), 23 deletions(-)
 
+diff --git a/packages/grafana-ui/src/components/VizLegend/VizLegendList.tsx b/packages/grafana-ui/src/components/VizLegend/VizLegendList.tsx
+index 78e25155..2258ced0 100644
+--- a/packages/grafana-ui/src/components/VizLegend/VizLegendList.tsx
++++ b/packages/grafana-ui/src/components/VizLegend/VizLegendList.tsx
+@@ -29,8 +29,6 @@ export const VizLegendList = <T extends unknown>({
+ }: Props<T>) => {
+   const styles = useStyles2(getStyles);
+ 
+-  const allItemsSelected = useMemo(() => !items.some((item) => item.disabled), [items]);
+-
+   const itemRenderer =
+     itemRendererProp ??
+     ((item: VizLegendItem<T>) => (
+@@ -40,7 +38,6 @@ export const VizLegendList = <T extends unknown>({
+         onLabelMouseOver={onLabelMouseOver}
+         onLabelMouseOut={onLabelMouseOut}
+         readonly={readonly}
+-        allItemsSelected={allItemsSelected}
+       />
+     ));
+ 
+diff --git a/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.test.tsx b/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.test.tsx
+index 5b337539..d5ccb732 100644
+--- a/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.test.tsx
++++ b/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.test.tsx
+@@ -9,7 +9,7 @@ function makeItem(overrides: Partial<VizLegendItem> = {}): VizLegendItem {
+ }
+ 
+ function renderItem(overrides: Partial<Props<unknown>> = {}) {
+-  return render(<VizLegendListItem item={makeItem()} allItemsSelected={true} {...overrides} />);
++  return render(<VizLegendListItem item={makeItem()} {...overrides} />);
+ }
+ 
+ describe('VizLegendListItem', () => {
+@@ -19,14 +19,19 @@ describe('VizLegendListItem', () => {
+     expect(screen.getByTestId('series-icon')).toBeInTheDocument();
+   });
+ 
+-  it('shows "All series selected" aria-label when allItemsSelected is true', () => {
+-    renderItem({ allItemsSelected: true });
+-    expect(screen.getByRole('button', { name: /all series selected/i })).toBeInTheDocument();
++  it('uses the series label as the accessible name', () => {
++    renderItem({ item: makeItem({ label: 'CPU' }) });
++    expect(screen.getByRole('button', { name: 'CPU' })).toBeInTheDocument();
+   });
+ 
+-  it('shows "Only <label> selected" aria-label when allItemsSelected is false', () => {
+-    renderItem({ item: makeItem({ label: 'CPU' }), allItemsSelected: false });
+-    expect(screen.getByRole('button', { name: /only cpu selected/i })).toBeInTheDocument();
++  it('marks visible series as pressed', () => {
++    renderItem({ item: makeItem({ label: 'CPU' }) });
++    expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'true');
++  });
++
++  it('marks hidden series as not pressed without changing the accessible name', () => {
++    renderItem({ item: makeItem({ label: 'CPU', disabled: true }) });
++    expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'false');
+   });
+ 
+   it('fires click, mouseover, and mouseout callbacks', async () => {
 diff --git a/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.tsx b/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.tsx
-index 4a7acdf8..3fa32a4f 100644
+index 4a7acdf8..b7b406ce 100644
 --- a/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.tsx
 +++ b/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.tsx
-@@ -70,8 +70,11 @@ export const VizLegendListItem = <T = unknown,>({
+@@ -4,7 +4,6 @@ import * as React from 'react';
+ 
+ import { type GrafanaTheme2 } from '@grafana/data';
+ import { selectors } from '@grafana/e2e-selectors';
+-import { t } from '@grafana/i18n';
+ 
+ import { useStyles2 } from '../../themes/ThemeContext';
+ 
+@@ -25,7 +24,6 @@ export interface Props<T> {
+     event: React.MouseEvent<HTMLButtonElement> | React.FocusEvent<HTMLButtonElement>
+   ) => void;
+   readonly?: boolean;
+-  allItemsSelected: boolean;
+ }
+ 
+ /**
+@@ -38,7 +36,6 @@ export const VizLegendListItem = <T = unknown,>({
+   onLabelMouseOut,
+   className,
+   readonly,
+-  allItemsSelected,
+ }: Props<T>) => {
+   const styles = useStyles2(getStyles);
+ 
+@@ -69,13 +66,6 @@ export const VizLegendListItem = <T = unknown,>({
+     [item, onLabelClick]
    );
  
-   const getAriaLabel = () => {
-+    if (item.disabled) {
-+      return item.label;
-+    }
-     if (allItemsSelected) {
+-  const getAriaLabel = () => {
+-    if (allItemsSelected) {
 -      return t('grafana-ui.viz-legend.all-series-selected', 'All series selected');
-+      return `${item.label}, ${t('grafana-ui.viz-legend.all-series-selected', 'All series selected')}`;
-     }
-     return t('grafana-ui.viz-legend.only-this-series-selected', 'Only {{label}} selected', { label: item.label });
-   };
-@@ -92,6 +95,7 @@ export const VizLegendListItem = <T = unknown,>({
+-    }
+-    return t('grafana-ui.viz-legend.only-this-series-selected', 'Only {{label}} selected', { label: item.label });
+-  };
+-
+   return (
+     <div
+       className={cx(styles.itemWrapper, item.disabled && styles.itemDisabled, className)}
+@@ -91,7 +81,7 @@ export const VizLegendListItem = <T = unknown,>({
+       <button
          disabled={readonly}
          type="button"
-         aria-label={getAriaLabel()}
+-        aria-label={getAriaLabel()}
 +        aria-pressed={!item.disabled}
          onBlur={onMouseOut}
          onFocus={onMouseOver}
          onMouseOver={onMouseOver}
+diff --git a/public/locales/en-US/grafana.json b/public/locales/en-US/grafana.json
+index 313a063b..58f21360 100644
+--- a/public/locales/en-US/grafana.json
++++ b/public/locales/en-US/grafana.json
+@@ -11665,14 +11665,12 @@
+       "remove-button": "Remove {{children}}"
+     },
+     "viz-legend": {
+-      "all-series-selected": "All series selected",
+       "clear-filters": "Clear all",
+       "color-picker": "Edit color for {{seriesName}}",
+       "faceted-by-labels": "By labels",
+       "faceted-by-name": "By name",
+       "faceted-deselect-all": "Deselect all",
+       "faceted-select-all": "Select all",
+-      "only-this-series-selected": "Only {{label}} selected",
+       "pin-filter": "Pin to sidebar",
+       "right-axis-indicator": "(right y-axis)",
+       "series-visibility": "Series visibility",
 -- 
 2.53.0.windows.1
-

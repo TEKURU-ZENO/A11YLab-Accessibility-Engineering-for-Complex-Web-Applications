@@ -6,6 +6,8 @@ Subject: [PATCH] fix(VizLegend): use series name as accessible name and expose
 
 Signed-off-by: Dev Mehta <devmehta060505@gmail.com>
 ---
+ e2e-playwright/panels-suite/trend.spec.ts          |  7 +++++--
+ e2e-playwright/panels-suite/xychart.spec.ts        | 14 +++++++++----
  .../src/components/VizLegend/VizLegend.test.tsx    | 14 ++++++-------
  .../src/components/VizLegend/VizLegendList.tsx     |  4 +---
  .../VizLegend/VizLegendListItem.test.tsx           | 24 +++++++++++++++-------
@@ -13,8 +15,63 @@ Signed-off-by: Dev Mehta <devmehta060505@gmail.com>
  public/app/plugins/panel/nodeGraph/Legend.test.tsx | 13 ++++++++++++
  public/app/plugins/panel/nodeGraph/Legend.tsx      |  7 +------
  public/locales/en-US/grafana.json                  |  2 --
- 7 files changed, 50 insertions(+), 36 deletions(-)
+ 9 files changed, 65 insertions(+), 42 deletions(-)
 
+diff --git a/e2e-playwright/panels-suite/trend.spec.ts b/e2e-playwright/panels-suite/trend.spec.ts
+index e38b9701e..77962bfa6 100644
+--- a/e2e-playwright/panels-suite/trend.spec.ts
++++ b/e2e-playwright/panels-suite/trend.spec.ts
+@@ -32,13 +32,16 @@ test.describe('Panels test: Trend', { tag: ['@panels', '@trend'] }, () => {
+ 
+     await expect(legendVisibilitySwitch, 'legend is enabled by default').toBeChecked();
+ 
+-    await expect(page.getByRole('button', { name: 'Torque (NM)' }), 'legend item is visible').toBeVisible();
++    await expect(
++      page.getByRole('button', { name: 'Torque (NM)', exact: true }),
++      'legend item is visible'
++    ).toBeVisible();
+ 
+     await legendVisibilityClickableLabel.click();
+     await expect(legendVisibilitySwitch).not.toBeChecked();
+ 
+     await expect(
+-      page.getByRole('button', { name: 'Torque (NM)' }),
++      page.getByRole('button', { name: 'Torque (NM)', exact: true }),
+       'legend item is no longer visible'
+     ).not.toBeVisible();
+   });
+diff --git a/e2e-playwright/panels-suite/xychart.spec.ts b/e2e-playwright/panels-suite/xychart.spec.ts
+index 8389bf7d5..9fe2f4ddf 100644
+--- a/e2e-playwright/panels-suite/xychart.spec.ts
++++ b/e2e-playwright/panels-suite/xychart.spec.ts
+@@ -28,7 +28,7 @@ test.describe('Panels test: XYChart', { tag: ['@panels', '@xychart'] }, () => {
+       queryParams: new URLSearchParams({ editPanel: '8' }),
+     });
+ 
+-    await expect(page.getByRole('button', { name: 'USA' }), 'USA legend item is visible').toBeVisible();
++    await expect(page.getByRole('button', { name: 'USA', exact: true }), 'USA legend item is visible').toBeVisible();
+ 
+     const report = await scanForA11yViolations({
+       include: `[data-testid="${selectors.components.Panels.Panel.title('MPG vs Acceleration (by Country)')}"]`,
+@@ -55,9 +55,15 @@ test.describe('Panels test: XYChart', { tag: ['@panels', '@xychart'] }, () => {
+       queryParams: new URLSearchParams({ editPanel: '8' }),
+     });
+ 
+-    await expect(page.getByRole('button', { name: 'USA' }), 'USA legend item is visible').toBeVisible();
+-    await expect(page.getByRole('button', { name: 'Europe' }), 'Europe legend item is visible').toBeVisible();
+-    await expect(page.getByRole('button', { name: 'Japan' }), 'Japan legend item is visible').toBeVisible();
++    await expect(page.getByRole('button', { name: 'USA', exact: true }), 'USA legend item is visible').toBeVisible();
++    await expect(
++      page.getByRole('button', { name: 'Europe', exact: true }),
++      'Europe legend item is visible'
++    ).toBeVisible();
++    await expect(
++      page.getByRole('button', { name: 'Japan', exact: true }),
++      'Japan legend item is visible'
++    ).toBeVisible();
+   });
+ 
+   test('series mapping options are accessible in edit mode', async ({ gotoDashboardPage, selectors, page }) => {
 diff --git a/packages/grafana-ui/src/components/VizLegend/VizLegend.test.tsx b/packages/grafana-ui/src/components/VizLegend/VizLegend.test.tsx
 index ccd8cd685..928e1fe41 100644
 --- a/packages/grafana-ui/src/components/VizLegend/VizLegend.test.tsx
@@ -247,10 +304,10 @@ index 38df0f242..78f55526f 100644
                (sort?.field === item.data!.field ? <Icon name={sort!.ascending ? 'arrow-up' : 'arrow-down'} /> : '')}
            </>
 diff --git a/public/locales/en-US/grafana.json b/public/locales/en-US/grafana.json
-index f3e644e54..3e3070653 100644
+index 430a40f93..24e6585bb 100644
 --- a/public/locales/en-US/grafana.json
 +++ b/public/locales/en-US/grafana.json
-@@ -11708,14 +11708,12 @@
+@@ -11712,14 +11712,12 @@
        "remove-button": "Remove {{children}}"
      },
      "viz-legend": {

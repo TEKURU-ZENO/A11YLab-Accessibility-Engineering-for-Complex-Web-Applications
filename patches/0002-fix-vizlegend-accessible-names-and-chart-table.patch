@@ -6,15 +6,17 @@ Subject: [PATCH] fix(VizLegend): use series name as accessible name and expose
 
 Signed-off-by: Dev Mehta <devmehta060505@gmail.com>
 ---
- .../src/components/VizLegend/VizLegend.test.tsx       | 14 +++++++-------
- .../src/components/VizLegend/VizLegendList.tsx        |  3 ---
- .../components/VizLegend/VizLegendListItem.test.tsx   | 19 ++++++++++++-------
- .../src/components/VizLegend/VizLegendListItem.tsx    | 12 +-----------
- public/locales/en-US/grafana.json                     |  2 --
- 5 files changed, 20 insertions(+), 30 deletions(-)
+ .../src/components/VizLegend/VizLegend.test.tsx    | 14 ++++++-------
+ .../src/components/VizLegend/VizLegendList.tsx     |  4 +---
+ .../VizLegend/VizLegendListItem.test.tsx           | 24 +++++++++++++++-------
+ .../src/components/VizLegend/VizLegendListItem.tsx | 22 ++++++++++----------
+ public/app/plugins/panel/nodeGraph/Legend.test.tsx | 13 ++++++++++++
+ public/app/plugins/panel/nodeGraph/Legend.tsx      |  7 +------
+ public/locales/en-US/grafana.json                  |  2 --
+ 7 files changed, 50 insertions(+), 36 deletions(-)
 
 diff --git a/packages/grafana-ui/src/components/VizLegend/VizLegend.test.tsx b/packages/grafana-ui/src/components/VizLegend/VizLegend.test.tsx
-index ccd8cd68..928e1fe4 100644
+index ccd8cd685..928e1fe41 100644
 --- a/packages/grafana-ui/src/components/VizLegend/VizLegend.test.tsx
 +++ b/packages/grafana-ui/src/components/VizLegend/VizLegend.test.tsx
 @@ -19,7 +19,7 @@ function renderWithContext(ui: React.ReactElement, contextOverrides: Record<stri
@@ -78,7 +80,7 @@ index ccd8cd68..928e1fe4 100644
        expect(publishSpy).toHaveBeenCalledWith(
          expect.objectContaining({ type: 'data-hover', payload: expect.objectContaining({ dataId: 'A' }) })
 diff --git a/packages/grafana-ui/src/components/VizLegend/VizLegendList.tsx b/packages/grafana-ui/src/components/VizLegend/VizLegendList.tsx
-index 78e25155..2258ced0 100644
+index 78e251555..e4685ac34 100644
 --- a/packages/grafana-ui/src/components/VizLegend/VizLegendList.tsx
 +++ b/packages/grafana-ui/src/components/VizLegend/VizLegendList.tsx
 @@ -29,8 +29,6 @@ export const VizLegendList = <T extends unknown>({
@@ -90,16 +92,17 @@ index 78e25155..2258ced0 100644
    const itemRenderer =
      itemRendererProp ??
      ((item: VizLegendItem<T>) => (
-@@ -40,7 +38,6 @@ export const VizLegendList = <T extends unknown>({
+@@ -40,7 +38,7 @@ export const VizLegendList = <T extends unknown>({
          onLabelMouseOver={onLabelMouseOver}
          onLabelMouseOut={onLabelMouseOut}
          readonly={readonly}
 -        allItemsSelected={allItemsSelected}
++        isVisibilityToggle
        />
      ));
  
 diff --git a/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.test.tsx b/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.test.tsx
-index 5b337539..d5ccb732 100644
+index 5b337539d..f6b03683c 100644
 --- a/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.test.tsx
 +++ b/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.test.tsx
 @@ -9,7 +9,7 @@ function makeItem(overrides: Partial<VizLegendItem> = {}): VizLegendItem {
@@ -111,7 +114,7 @@ index 5b337539..d5ccb732 100644
  }
  
  describe('VizLegendListItem', () => {
-@@ -19,14 +19,19 @@ describe('VizLegendListItem', () => {
+@@ -19,14 +19,24 @@ describe('VizLegendListItem', () => {
      expect(screen.getByTestId('series-icon')).toBeInTheDocument();
    });
  
@@ -126,19 +129,24 @@ index 5b337539..d5ccb732 100644
 -  it('shows "Only <label> selected" aria-label when allItemsSelected is false', () => {
 -    renderItem({ item: makeItem({ label: 'CPU' }), allItemsSelected: false });
 -    expect(screen.getByRole('button', { name: /only cpu selected/i })).toBeInTheDocument();
-+  it('marks visible series as pressed', () => {
-+    renderItem({ item: makeItem({ label: 'CPU' }) });
++  it('marks visible series as pressed when it toggles visibility', () => {
++    renderItem({ item: makeItem({ label: 'CPU' }), isVisibilityToggle: true });
 +    expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'true');
 +  });
 +
 +  it('marks hidden series as not pressed without changing the accessible name', () => {
-+    renderItem({ item: makeItem({ label: 'CPU', disabled: true }) });
++    renderItem({ item: makeItem({ label: 'CPU', disabled: true }), isVisibilityToggle: true });
 +    expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'false');
++  });
++
++  it('does not expose a pressed state when the item is not a visibility toggle', () => {
++    renderItem({ item: makeItem({ label: 'CPU' }) });
++    expect(screen.getByRole('button', { name: 'CPU' })).not.toHaveAttribute('aria-pressed');
    });
  
    it('fires click, mouseover, and mouseout callbacks', async () => {
 diff --git a/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.tsx b/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.tsx
-index 4a7acdf8..b7b406ce 100644
+index 4a7acdf8e..f7b02f459 100644
 --- a/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.tsx
 +++ b/packages/grafana-ui/src/components/VizLegend/VizLegendListItem.tsx
 @@ -4,7 +4,6 @@ import * as React from 'react';
@@ -149,23 +157,33 @@ index 4a7acdf8..b7b406ce 100644
  
  import { useStyles2 } from '../../themes/ThemeContext';
  
-@@ -25,7 +24,6 @@ export interface Props<T> {
+@@ -25,7 +24,15 @@ export interface Props<T> {
      event: React.MouseEvent<HTMLButtonElement> | React.FocusEvent<HTMLButtonElement>
    ) => void;
    readonly?: boolean;
 -  allItemsSelected: boolean;
++  /**
++   * Set when clicking the item toggles series visibility. The button then exposes
++   * whether the series is shown through aria-pressed.
++   */
++  isVisibilityToggle?: boolean;
++  /**
++   * @deprecated No longer used. The button text (the series label) is the accessible name.
++   */
++  allItemsSelected?: boolean;
  }
  
  /**
-@@ -38,7 +36,6 @@ export const VizLegendListItem = <T = unknown,>({
+@@ -38,7 +45,7 @@ export const VizLegendListItem = <T = unknown,>({
    onLabelMouseOut,
    className,
    readonly,
 -  allItemsSelected,
++  isVisibilityToggle = false,
  }: Props<T>) => {
    const styles = useStyles2(getStyles);
  
-@@ -69,13 +66,6 @@ export const VizLegendListItem = <T = unknown,>({
+@@ -69,13 +76,6 @@ export const VizLegendListItem = <T = unknown,>({
      [item, onLabelClick]
    );
  
@@ -179,20 +197,60 @@ index 4a7acdf8..b7b406ce 100644
    return (
      <div
        className={cx(styles.itemWrapper, item.disabled && styles.itemDisabled, className)}
-@@ -91,7 +81,7 @@ export const VizLegendListItem = <T = unknown,>({
+@@ -91,7 +91,7 @@ export const VizLegendListItem = <T = unknown,>({
        <button
          disabled={readonly}
          type="button"
 -        aria-label={getAriaLabel()}
-+        aria-pressed={!item.disabled}
++        aria-pressed={isVisibilityToggle ? !item.disabled : undefined}
          onBlur={onMouseOut}
          onFocus={onMouseOver}
          onMouseOver={onMouseOver}
+diff --git a/public/app/plugins/panel/nodeGraph/Legend.test.tsx b/public/app/plugins/panel/nodeGraph/Legend.test.tsx
+index 63dedd99b..5bcd14c4d 100644
+--- a/public/app/plugins/panel/nodeGraph/Legend.test.tsx
++++ b/public/app/plugins/panel/nodeGraph/Legend.test.tsx
+@@ -26,4 +26,17 @@ describe('Legend', () => {
+     const item = screen.getByTestId(/VizLegend series error/);
+     expect((item.firstChild as HTMLDivElement).style.getPropertyValue('background')).toBe('rgb(242, 73, 92)');
+   });
++
++  it('names sort buttons by field name without a pressed state', () => {
++    const nodes = [
++      {
++        id: 'nodeId',
++        mainStat: { config: { displayName: 'stat1' } },
++        arcSections: [],
++      },
++    ] as unknown as NodeDatum[];
++    render(<Legend nodes={nodes} onSort={(sort) => {}} sortable={true} />);
++    const button = screen.getByRole('button', { name: 'stat1' });
++    expect(button).not.toHaveAttribute('aria-pressed');
++  });
+ });
+diff --git a/public/app/plugins/panel/nodeGraph/Legend.tsx b/public/app/plugins/panel/nodeGraph/Legend.tsx
+index 38df0f242..78f55526f 100644
+--- a/public/app/plugins/panel/nodeGraph/Legend.tsx
++++ b/public/app/plugins/panel/nodeGraph/Legend.tsx
+@@ -55,12 +55,7 @@ export const Legend = function Legend(props: Props) {
+       itemRenderer={(item) => {
+         return (
+           <>
+-            <VizLegendListItem
+-              item={item}
+-              className={styles.item}
+-              onLabelClick={sortable ? onClick : undefined}
+-              allItemsSelected={false}
+-            />
++            <VizLegendListItem item={item} className={styles.item} onLabelClick={sortable ? onClick : undefined} />
+             {sortable &&
+               (sort?.field === item.data!.field ? <Icon name={sort!.ascending ? 'arrow-up' : 'arrow-down'} /> : '')}
+           </>
 diff --git a/public/locales/en-US/grafana.json b/public/locales/en-US/grafana.json
-index 313a063b..58f21360 100644
+index f3e644e54..3e3070653 100644
 --- a/public/locales/en-US/grafana.json
 +++ b/public/locales/en-US/grafana.json
-@@ -11665,14 +11665,12 @@
+@@ -11708,14 +11708,12 @@
        "remove-button": "Remove {{children}}"
      },
      "viz-legend": {
